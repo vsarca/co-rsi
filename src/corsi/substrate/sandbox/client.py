@@ -105,7 +105,7 @@ class BrokerClient:
             hashlib.sha256,
         ).hexdigest()
         connection_type = http.client.HTTPSConnection if self.url.scheme == "https" else http.client.HTTPConnection
-        connection = connection_type(self.url.hostname, self.url.port, timeout=15)
+        connection = connection_type(self.url.hostname, self.url.port, timeout=300)  # local: slow Docker host
         try:
             connection.request(
                 "POST",
