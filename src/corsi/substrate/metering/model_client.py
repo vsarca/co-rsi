@@ -64,32 +64,57 @@ class AgentCoreClient:
         )
 
     async def invoke(self, *, messages, **kwargs):
-        from openjiuwen.core.foundation.llm import SystemMessage, UserMessage
-
-        classes = {"system": SystemMessage, "user": UserMessage}
+        """One model call. ``messages`` are ``{"role", "content"}`` dicts of the system and the user, or
+        agent-core messages as an agent's conversation holds them (its replies with tool calls, tool results),
+        passed through as they are."""
         try:
-            typed_messages = []
-            for message in messages:
-                role = message["role"]
-                message_class = classes.get(role)
-                if message_class is None:
-                    raise KeyError(role)
-                typed_messages.append(message_class(content=message["content"]))
-            return await self.model.invoke(messages=typed_messages, **kwargs)
+            return await self.model.invoke(messages=_typed(messages), **kwargs)
         except Exception as exc:
-            from corsi.contracts.benchmark import AdapterError
-
-            cause, seen = exc, set()
-            while cause is not None and id(cause) not in seen:
-                seen.add(id(cause))
-                status = getattr(cause, "status_code", None)
-                transient = isinstance(cause, (TimeoutError, ConnectionError)) or (
-                    type(status) is int and (status in (408, 429) or 500 <= status < 600)
-                )
-                if transient:
-                    failure = AdapterError(f"Transient model failure: {type(cause).__name__}", retryable=True)
-                    failure.usage_metadata = getattr(exc, "usage_metadata", None)
-                    failure.response_model = getattr(exc, "response_model", None)
-                    raise failure from exc
-                cause = cause.__cause__ or getattr(cause, "cause", None) or cause.__context__
+            _raise_transient(exc)
             raise
+
+    async def stream(self, *, messages, **kwargs):
+        """``invoke``'s call, streamed: the chunks as agent-core's model yields them."""
+        try:
+            async for chunk in self.model.stream(messages=_typed(messages), **kwargs):
+                yield chunk
+        except Exception as exc:
+            _raise_transient(exc)
+            raise
+
+
+def _typed(messages):
+    """Each message as agent-core's message class; a message that already is one stays as it is."""
+    from openjiuwen.core.foundation.llm import BaseMessage, SystemMessage, UserMessage
+
+    classes = {"system": SystemMessage, "user": UserMessage}
+    typed_messages = []
+    for message in messages:
+        if isinstance(message, BaseMessage):
+            typed_messages.append(message)
+            continue
+        role = message["role"]
+        message_class = classes.get(role)
+        if message_class is None:
+            raise KeyError(role)
+        typed_messages.append(message_class(content=message["content"]))
+    return typed_messages
+
+
+def _raise_transient(exc):
+    """Raise a retryable ``AdapterError`` when ``exc`` or one of its causes is a transient model failure."""
+    from corsi.contracts.benchmark import AdapterError
+
+    cause, seen = exc, set()
+    while cause is not None and id(cause) not in seen:
+        seen.add(id(cause))
+        status = getattr(cause, "status_code", None)
+        transient = isinstance(cause, (TimeoutError, ConnectionError)) or (
+            type(status) is int and (status in (408, 429) or 500 <= status < 600)
+        )
+        if transient:
+            failure = AdapterError(f"Transient model failure: {type(cause).__name__}", retryable=True)
+            failure.usage_metadata = getattr(exc, "usage_metadata", None)
+            failure.response_model = getattr(exc, "response_model", None)
+            raise failure from exc
+        cause = cause.__cause__ or getattr(cause, "cause", None) or cause.__context__
