@@ -274,3 +274,26 @@ def test_executor_blocks_until_broker_cleanup_is_confirmed(broker, tmp_path, mon
         broker.engine.conflict = False
         assert executor.recover("outer")["status"] == "failed"
         assert not broker.engine.resources
+
+
+def test_a_failed_broker_operation_is_logged_with_its_cause(broker, monkeypatch, caplog):
+    """The client sees only a generic 503; the Broker's log keeps the cause, without secrets."""
+
+    def delete(run_id, execution_id):
+        raise DockerError(409, f"network has active endpoints ({SECRET})")
+
+    monkeypatch.setattr(broker, "delete", delete)
+    with service(broker) as url:
+        client = BrokerClient(url, SECRET)
+        with pytest.raises(SandboxError, match="503"):
+            client.call("delete", dict(run_id="run", execution_id="execution"))
+    assert "Broker /v1/delete failed" in caplog.text and "network has active endpoints" in caplog.text
+    assert "DockerError" in caplog.text and SECRET not in caplog.text
+
+
+def test_a_docker_error_keeps_dockers_reason():
+    from corsi.substrate.sandbox.docker_api import _reason
+
+    error = DockerError(409, _reason(b'{"message": "error while removing network: has active endpoints"}'))
+    assert error.status == 409 and "has active endpoints" in str(error)
+    assert _reason(b"not json") == "" and str(DockerError(404)) == "Docker operation failed (HTTP 404)"

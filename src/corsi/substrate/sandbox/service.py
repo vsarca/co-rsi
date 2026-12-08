@@ -7,6 +7,7 @@ import logging
 import os
 import threading
 import time
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -20,6 +21,8 @@ _EXPIRY_WARNING_INTERVAL = 60
 
 
 def handler(broker):
+    secrets = secrets_from(getattr(broker, "gateways", None), {"secret": getattr(broker, "secret", None)})
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
             pass
@@ -82,6 +85,12 @@ def handler(broker):
             except (ValueError, TypeError, KeyError):
                 status, result = 400, dict(error="Invalid sandbox request")
             except Exception:
+                # The client sees only a generic failure; the Broker's own log keeps the cause, redacted.
+                _logger.warning(
+                    "Broker %s failed: %s",
+                    redact_text(self.path, secrets)[:64],
+                    redact_text(traceback.format_exc(), secrets),
+                )
                 status, result = (
                     503,
                     dict(error="Broker operation failed; retain execution identity"),
