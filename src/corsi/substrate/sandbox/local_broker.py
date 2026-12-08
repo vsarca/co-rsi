@@ -268,6 +268,19 @@ def private_file(path, value):
     return read_private(path)
 
 
+def credential_access():
+    """Docker options that let the Broker read its private credential files.
+
+    On Linux with a rootful Engine, the Broker's root (all capabilities dropped) cannot read files that a non-root
+    caller owns with mode 0600, as its credentials are: it gets ``DAC_READ_SEARCH`` back, which reads only what is
+    mounted into it (the Engine socket, its credentials, its state).  Docker Desktop, a rootless Engine and a root
+    caller need nothing.
+    """
+    if sys.platform == "linux" and os.getuid() != 0:
+        return ["--cap-add", "DAC_READ_SEARCH"]
+    return []
+
+
 def bind_mount(source, target, *, readonly=False):
     fields = ["type=bind", f"source={source}", f"target={target}"]
     if readonly:
@@ -422,6 +435,7 @@ def prepare(images, capabilities, policy, *, pinned=None, offline=False, probe=F
                     "--init",
                     "--cap-drop",
                     "ALL",
+                    *credential_access(),
                     "--security-opt",
                     "no-new-privileges",
                     "--read-only",
