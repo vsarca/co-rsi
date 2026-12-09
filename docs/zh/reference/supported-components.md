@@ -58,6 +58,7 @@ Benchmark 负责准备任务和评分。选择时确认数据格式、评分协�
 | HyperAgents | 元认知自修改（Task + Meta 共演化）、动态 Top-k 中点父本采样与两级分层 Train 评估 | [HyperAgents](../../../library/algorithms/hyperagents/recipe.yaml) |
 | Meta-Harness | 全历史经验文件系统（源码、分数、执行轨迹）、多候选 Pareto 前沿搜索与可选冒烟预筛 | [Meta-Harness](../../../library/algorithms/meta_harness/recipe.yaml) |
 | HGM（简化版） | 用分支证据采样扩展父本，异步分配单题二元 Train 评测 | [HGM 配方与约束](../../../library/algorithms/hgm/README.md) |
+| Wallace | 在 Harness 版本树上抽取节点与重点任务，由带工具的提议 Agent 依据 Train 轨迹摘要修改 Harness，按 Train 结果放置候选，再以 Validation 留出检查选出结果 | [Wallace 配方与约束](../../../library/algorithms/wallace/README.md) |
 
 | 通用编排 | 用途 |
 | --- | --- |

@@ -18,6 +18,7 @@ BUILTINS = {
     "hyperagents": "library.algorithms.hyperagents.orchestrator",
     "meta_harness": "library.algorithms.meta_harness.orchestrator",
     "hgm": "library.algorithms.hgm.orchestrator",
+    "wallace": "library.algorithms.wallace.orchestrator",
 }
 
 

@@ -1,0 +1,110 @@
+# Wallace: its tree engine on CO-RSI. Wallace's settings are orchestrator.config (its own
+# orchestrating.yaml blocks); loop.max_attempts is its draw count. Operators run their own agents,
+# so the Worker is the model itself (agent.worker.kind: llm). Wallace reads the whole harness: what it
+# may not edit is readonly, never hidden.
+# As in Wallace, its digesters read each Train task's reference answer: SearchQA offers them with
+# benchmark.config.train_reference_feedback.
+schema_version: 3
+name: searchqa-wallace
+benchmark:
+  use: searchqa
+  variant: skillopt-hard-f1
+  config:
+    source: skillopt2000
+    train_reference_feedback: true
+    seed: 42
+    counts:
+      train: 32
+      val: 16
+      test: 32
+agent:
+  backend: liteagent
+  resources: benchmark-evolution
+  target:
+    max_tokens: 16384
+    max_retry_tokens: null
+    failure_policy: score
+    max_turns: 10
+    timeout: 300
+    api_key_env: OPENAI_API_KEY
+    base_url_env: OPENAI_BASE_URL
+    model_env: MODEL_NAME
+    model_api: chat_completions
+    reasoning_effort: high
+    llm_max_retries: 1
+    container_image: corsi-corsi:latest
+    enable_file_tools: true
+    model_only_network: true
+    trusted_model_gateway: true
+    upstream_stream: true
+  worker:
+    kind: llm
+    api_key_env: OPENAI_API_KEY
+    base_url_env: OPENAI_BASE_URL
+    model_env: WORKER_MODEL_NAME
+    max_tokens: null
+    timeout: 600
+orchestrator:
+  use: wallace
+  config:
+    metric: correct
+    judge: script_based
+    max_turns: 10
+    branching:
+      proposal_concurrency: 4
+      episode_workers: 4
+    agent_proposer:
+      surfaces:
+      - prompt_section
+      unsafe_code: true
+      liteagent_check: corsi.agents.liteagent.runner:validate_directory
+    research_subagent: {}
+  operators:
+    diagnose:
+      use: wallace_digest
+    optimize:
+      use: wallace_agent_proposer
+evolution:
+  edit_budget: null
+  max_evidence_chars: 30000
+  objective: Improve reusable task solving using Train evidence.
+  modules:
+    prompts:
+    - prompts/**
+  strategy: wallace
+  editable_components:
+  - prompt
+  readonly_components:
+  - skill
+  - tool
+  - code
+  - config
+training: null
+system_prompt: 'You are a careful assistant solving the user''s task. Use the supplied
+  question,
+
+  context, skills, and any tools provided for this run. Check your work and follow
+
+  the requested output format. Return a clear, concise final answer.'
+loop:
+  # 4 draws and 4 episodes at a time (branching): the loop holds them all.
+  concurrency:
+    max_operator_calls: 8
+    max_active_workers: 4
+  run_seed: 42
+  max_attempts: 24
+  stage_timeout: 7200
+  max_retries: 0
+  total_timeout: 21600
+  budget:
+    token_limit: null
+    cost_limit: null
+evaluation:
+  repetitions: 1
+  execution_timeout: 420
+  grading_timeout: 10
+  recovery:
+    max_retries: 0
+    initial_delay: 1
+    max_delay: 10
+  total_timeout: 7200

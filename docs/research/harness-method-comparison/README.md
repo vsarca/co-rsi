@@ -1,10 +1,12 @@
 # Harness 演进方法比较
 
-在同一任务与评分协议下，比较组件演进、GEPA、ACE、OPRO 和 AHE 对 Test 表现、失败数和模型用量的影响。每份 YAML 是一个独立条件，数据来源、模型环境变量、编辑范围和预算均在文件内。
+在同一任务与评分协议下，比较组件演进、GEPA、ACE、OPRO、AHE 和 Wallace 对 Test 表现、失败数和模型用量的影响。每份 YAML 是一个独立条件，数据来源、模型环境变量、编辑范围和预算均在文件内。
 
 ## 1 选择同一组条件
 
 [LiteAgent SearchQA SkillOpt](../../../examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-skillopt.yaml)：只演进 Skill，2 个 epoch、每批 8 题、最多 8 个快速批次，在第二个完整 epoch 结束后执行慢速／元更新。它使用本组抽样题池与评分协议，显式开启 Train 参考答案反馈；训练反馈、编辑范围与指令方法不同，比较时应单独记录，不能仅按相同题池认定实验条件等价。[方法说明](../../../library/algorithms/skillopt/README.md)
+
+[LiteAgent SearchQA Wallace](../../../examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-wallace.yaml) 与[全量版本](../../../examples/searchqa_harness/variants/liteagent-full/liteagent-searchqa-wallace-full.yaml)：设置在 `orchestrator.config`（其 `orchestrating.yaml` 的 branching、agent_proposer、research_subagent 三块），`loop.max_attempts` 为抽取次数，Validation 用作其留出检查。算子自行运行带工具的 Agent，Worker 为模型本身（`agent.worker.kind: llm`）；它读取整个 Harness，不可编辑的组件设为只读而非隐藏。抽样配方只编辑提示词，全量配方开放五类资源，与 AHE 相同需要受信模型网关。两份配方与 SkillOpt 一样显式开启 Train 参考答案反馈，比较时应单独记录。[方法实现](../../../library/algorithms/wallace/orchestrator.py)
 
 | 对照 | 配方 |
 | --- | --- |

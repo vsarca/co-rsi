@@ -792,6 +792,18 @@
       "tests": [
         "tests/unit_tests/library/algorithms/hyperagents/test_hyperagents.py"
       ]
+    },
+    "wallace-recipe-and-experiment": {
+      "sources": [
+        "library/algorithms/wallace/recipe.yaml",
+        "library/algorithms/wallace/config.py",
+        "examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-wallace.yaml",
+        "examples/searchqa_harness/variants/liteagent-full/liteagent-searchqa-wallace-full.yaml"
+      ],
+      "tests": [
+        "tests/unit_tests/examples/searchqa_harness/test_wallace_conditions.py",
+        "tests/unit_tests/library/algorithms/wallace/test_wallace_loop.py"
+      ]
     }
   }
 }

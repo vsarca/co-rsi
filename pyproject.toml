@@ -21,6 +21,7 @@ codex = ["openai-codex==0.172.0"]
 dsh = ["deepseek-harness-sdk==0.2.2rc2"]
 claude = ["claude-agent-sdk==0.2.189"]
 cannbench = ["paramiko>=3.5,<5"]
+wallace = ["openjiuwen[observability]==0.1.20.post1"]
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-cov>=5", "pytest-xdist>=3.8,<4", "ruff>=0.9"]

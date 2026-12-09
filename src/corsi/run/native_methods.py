@@ -14,6 +14,7 @@ NORMAL_ENDINGS = {
     "hyperagents": ("max_generation",),
     "meta_harness": ("max_iterations",),
     "hgm": ("hgm_evaluation_budget", "hgm_frontier_exhausted"),
+    "wallace": ("draw_limit", "episode_budget", "stall_limit", "no_node_to_draw"),
 }
 
 
@@ -26,6 +27,7 @@ METHOD_FLOWS = {
     "dgm": "dgm",
     "hyperagents": "hyperagents",
     "meta_harness": "meta_harness",
+    "wallace": "wallace",
 }
 METHODS = frozenset(METHOD_FLOWS)
 
@@ -142,6 +144,8 @@ def harness_adaptations(policy, *, instruction_file):
             diagnose=dict(config=dict(max_evidence_chars=policy["max_evidence_chars"])),
             optimize=dict(config=dict(objective=policy["objective"])),
         )
+    if method == "wallace":
+        return {}  # Wallace's operators read their settings from the orchestrator's config.
     if method == "ahe":
         return dict(
             diagnose=dict(config={}),
@@ -228,6 +232,7 @@ def completed(report, config=None, *, recipe=None):
             "hyperagents": "hyperagents",
             "meta_harness": "meta_harness",
             "hgm": "hgm",
+            "wallace": "wallace",
             "batch": "opro",
             "flashrsi_gepa": "gepa",
             "flashrsi_opro": "opro",

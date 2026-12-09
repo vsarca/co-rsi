@@ -1,0 +1,29 @@
+# Replace orchestrator and merge loop into a complete Recipe.
+# Wallace's settings are the orchestrator's config, in the blocks of its own orchestrating.yaml:
+# branching (the tree engine), agent_proposer (digesters and the agent proposer), research_subagent.
+# An episode passes at metric >= 1, Wallace's rule; evaluation.repetitions must be 1 (one episode per evaluation).
+orchestrator:
+  use: wallace
+  config:
+    metric: correct
+    judge: script_based
+    branching: {}
+    agent_proposer:
+      # The stock LiteAgent shell tool imports os and subprocess; candidates are checked by CO-RSI's validator.
+      unsafe_code: true
+      liteagent_check: corsi.agents.liteagent.runner:validate_directory
+    research_subagent: {}
+  operators:
+    diagnose:
+      use: wallace_digest
+    optimize:
+      use: wallace_agent_proposer
+      workspace:
+        max_operations: 64
+loop:
+  stage_timeout: 7200
+  # Wallace's draws and episodes run at once: the draws and episodes together as max_operator_calls,
+  # the episodes as max_active_workers (branching.proposal_concurrency and branching.episode_workers).
+  concurrency:
+    max_operator_calls: 8
+    max_active_workers: 4

@@ -42,9 +42,9 @@ def normalize(config, declarations=None):
     strategy = config.get("strategy")
     result = fields(config, _defaults(strategy), _REQUIRED)
     editable, readonly = validate_evolution_resources(
-        result, declarations, allow_subtrees=strategy in ("ahe", "dgm", "hyperagents", "meta_harness")
+        result, declarations, allow_subtrees=strategy in ("ahe", "dgm", "hyperagents", "meta_harness", "wallace")
     )
-    if strategy not in ("ahe", "dgm", "hyperagents", "meta_harness") or result["edit_budget"] is not None:
+    if strategy not in ("ahe", "dgm", "hyperagents", "meta_harness", "wallace") or result["edit_budget"] is not None:
         integer(result["edit_budget"], "edit_budget", 1)
     integer(result["max_evidence_chars"], "max_evidence_chars", 1)
     text(result["objective"], "objective")
@@ -56,10 +56,10 @@ def normalize(config, declarations=None):
                 raise ValueError("SkillOpt can observe and edit only skill")
             if paths and any(not path.startswith("skills/") for path in paths):
                 raise ValueError("SkillOpt modules must be Skill paths")
-        elif strategy not in ("ahe", "dgm", "hyperagents", "meta_harness"):
+        elif strategy not in ("ahe", "dgm", "hyperagents", "meta_harness", "wallace"):
             if editable != ["prompt"] or len(paths) != 1:
                 raise ValueError("Instruction methods require one prompt file")
-        if strategy in ("ahe", "dgm", "hyperagents", "meta_harness"):
+        if strategy in ("ahe", "dgm", "hyperagents", "meta_harness", "wallace"):
             if not paths:
                 raise ValueError(f"{strategy.upper()} requires explicit editable module files")
     return result

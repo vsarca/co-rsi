@@ -20,6 +20,8 @@
     "searchqa/variants/liteagent-full/liteagent-searchqa-opro-full.yaml": "examples/searchqa_harness/variants/liteagent-full/liteagent-searchqa-opro-full.yaml",
     "searchqa/variants/liteagent-sampled/liteagent-searchqa-opro.yaml": "examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-opro.yaml",
     "searchqa/variants/liteagent-sampled/liteagent-searchqa-skillopt.yaml": "examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-skillopt.yaml",
+    "searchqa/variants/liteagent-full/liteagent-searchqa-wallace-full.yaml": "examples/searchqa_harness/variants/liteagent-full/liteagent-searchqa-wallace-full.yaml",
+    "searchqa/variants/liteagent-sampled/liteagent-searchqa-wallace.yaml": "examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-wallace.yaml",
     "hello_world/codex.yaml": "examples/hello_world/codex.yaml",
     "hello_world/dsh.yaml": "examples/hello_world/dsh.yaml",
     "hello_world/pi.yaml": "examples/hello_world/pi.yaml",

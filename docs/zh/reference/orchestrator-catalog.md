@@ -15,3 +15,4 @@
 - `hyperagents` · [library.algorithms.hyperagents.orchestrator](../../../library/algorithms/hyperagents/orchestrator.py)
 - `meta_harness` · [library.algorithms.meta_harness.orchestrator](../../../library/algorithms/meta_harness/orchestrator.py)
 - `hgm` · [library.algorithms.hgm.orchestrator](../../../library/algorithms/hgm/orchestrator.py)
+- `wallace` · [library.algorithms.wallace.orchestrator](../../../library/algorithms/wallace/orchestrator.py)

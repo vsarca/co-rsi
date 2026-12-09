@@ -15,7 +15,7 @@ library/
 │   ├── orchestrators/       # default、multi_candidate 等通用控制流
 │   ├── experience/summary.py
 │   └── recipe.example.yaml
-├── algorithms/              # GEPA、ACE、AHE、RRSI、OPRO
+├── algorithms/              # GEPA、ACE、AHE、RRSI、OPRO、Wallace
 │   └── <算法>/
 │       ├── recipe.yaml
 │       ├── orchestrator.py
@@ -26,7 +26,7 @@ library/
 
 `default` 每轮处理一个候选。`multi_candidate` 每轮共享父本、Select、Rollout 和 Diagnose，依次生成候选，分别执行 Filter 和正式 Gate。将 `loop.candidate_train` 设为 `true` 后，通过 Filter 的候选会在 Gate 前执行 Train 评估。下一轮可选择本轮任何已接纳版本。 `orchestrator: {use: multi_candidate, config: {candidate_count: 4}}`
 
-`population` 绑定 GEPA。ACE、AHE、RRSI 和 OPRO 分别使用 `ace`、`ahe`、`rrsi` 和 `opro`。每种算法维护一份默认 Recipe，场景作者在 `examples/` 绑定具体的任务与后端。 [编排注册](common/orchestrators/__init__.py)
+`population` 绑定 GEPA。ACE、AHE、RRSI、OPRO 和 Wallace 分别使用 `ace`、`ahe`、`rrsi`、`opro` 和 `wallace`。每种算法维护一份默认 Recipe，场景作者在 `examples/` 绑定具体的任务与后端。 [编排注册](common/orchestrators/__init__.py)
 
 ## OPRO 文本优化
 

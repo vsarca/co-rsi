@@ -17,6 +17,8 @@ files:
 - library/algorithms/skillopt/orchestrator.py
 - library/algorithms/skillopt/config.py
 - library/algorithms/opro/orchestrator.py
+- library/algorithms/wallace/orchestrator.py
+- library/algorithms/wallace/config.py
 - src/corsi/kernel/execution/run_state.py
 sources:
 - id: D-20261116-1028-evolution-orchestrator
@@ -116,10 +118,11 @@ Recipe 指定算法入口与阶段绑定。Registry 按阶段解释短名，也�
 | SkillOpt | 对齐原版默认 patch 路径，按 epoch 洗牌 Train，成功／失败分别组成反思小批次，cosine 编辑预算。快速更新严格 Validation 准入，慢指导默认无条件注入 current，可配置先做 Gate；保存 current 与 Validation-best，最终交付 best。epoch 步骤缓冲、元经验、两种版本及评估引用随轮末状态保存。 |
 | OPRO | 通用原生入口选择 Batch，按候选数组织提案，历史优质指令作为提案依据。历史研究另有共享父本、Train 历史最优和同分保留较早版本的规则，配方应明确所用流程。 |
 | AHE | 从 current 的 Train 证据诊断，编辑器可提交修改预测，归因 Gate 用父子报告解释逐题变化。现有通用流程交付正常结束时的 current；历史研究提出对保留版本作 selection-dev 最终选优。 |
+| Wallace | Wallace 编排持有搜索树、研究数据库与各节点 Harness，按 WRS 抽取派生节点与焦点题，逐题 Train 评测供分流与放置使用。搜索结束后在留出题上从种子与前 K 个节点中选出交付版本。 |
 
 [方法装配](../../../../src/corsi/run/native_methods.py) · [方法实现](../../../../library/README.md) · [研究条件](../../../../docs/research/harness-method-comparison/README.md)
 
-## GEPA、ACE 与 AHE 的方法设计
+## GEPA、ACE、AHE 与 Wallace 的方法设计
 
 方法专项确认了两个公共决定。尝试在 Rollout 前登记父本，首个调用失败时仍可定位谱系。跨调用证据绑定同一运行中已成功提交的生产调用、具名产物及内容身份。绑定层校验来源、可见性和完整性，方法解释字段并分别处理缺失、损坏和无有效修改。
 
@@ -128,6 +131,7 @@ Recipe 指定算法入口与阶段绑定。Registry 按阶段解释短名，也�
 | GEPA | 对装配选中的全部参数比较最终值，区分缺失与空值。先去重，再让通过的候选做同批探测。算法阈值在新轮开始前判断。 | Select 产生父本，Population 先登记它。默认 Filter 比较新候选与已入种群版本，重复候选跳过 Probe。探测通过后，正式评估交给 Gate 决定种群准入。编排器按累计评测次数决定是否再开轮，框架继续执行独立的 Token、费用和时间限制。 |
 | ACE | 以 current 为编辑入口，允许同一份反思驱动连续的计数与修订。 | 编排器登记 current；Diagnose 把反思、条目标记和证据写成结构化产物。tally 用 V0 的反思更新 V0 得到 V1；需要 curate 时，原产物仍作证据，编辑目标改为 V1。两步按各自父本与调用键恢复，通过 Filter 的更新成为 current。 |
 | AHE | 固定归因 Gate，标准路径 Filter 校验声明修改范围。用可比的完整 Train 报告归因，允许 MIXED 的有效候选继续演进。 | 执行时先登记 current，Optimize 交付 `ahe-manifest`。编排器将声明路径交给 Filter，并在评估前核对清单与实际 Diff，确保归因和回滚证据覆盖候选改动。固定 Gate 读取父子报告和清单，发布 `ahe-attribution`。编排器保存清单与归因的生产键，下轮 Diagnose 通过它们取回证据，并结合逐题结果继续诊断。 |
+| Wallace | 移植既有算法，树、WRS、分流、间隔规则、放置与留出选取均调用 Wallace 自己的模块，CO-RSI 只改变步骤的执行方式。改写 Agent 在标准 LiteAgent 上运行，与其他方法可比；不托管 Wallace 引擎。 | 每次抽取是以派生节点为父本的尝试 `draw-<n>`：Diagnose `wallace_digest` 写摘要与假设，Optimize `wallace_agent_proposer` 由带研究子 Agent 的改写 Agent 写出候选，各题 Episode 作为单题 Train 评测提交，固定 Filter `wallace_placement` 按间隔规则判定活节点或死节点。编排器以一个托管搜索（`runtime.search`）并发推进多个抽取：每次决策接收已完成的工作，推进等待它的步骤，再把树、Episode 账本、计数、研究数据库收到的行和各未结抽取的进度作为状态，与这些步骤请求的工作一并提交；状态按内容分块记录，未变的块不重复写入。恢复时从最后提交的决策继续，不重放。共享状态经 `run_state` 供算子读取，恢复时由提交的状态重建。摘要器与研究子 Agent 可分别使用 `worker.models.digester` 与 `worker.models.research`。 |
 
 显式阶段配置及固定 Gate 的解析和冻结见第 4 类。合并交付已覆盖正式入口、结构化交接和中断恢复；部署中的 WorkSwarm、独立 JiuwenSwarm 环境及真实模型的完整方法链路仍待补验。历史冻结运行需要匹配的实施身份。 [阶段绑定](../D-20261105-recipe-assembly/design.md) · [编排契约](../../specs/S-21-orchestration.md#9-ace-与-ahe-编排) · [专项评审](design.md) · [实施与验证](../D-20261105-operator-library/design.md)
 

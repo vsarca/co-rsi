@@ -254,6 +254,24 @@ def builtin_registry() -> OperatorRegistry:
             "library.algorithms.opro.operators.optimize.opro_text",
             "OPROTextOptimizer",
         ),
+        (
+            "diagnose",
+            "wallace_digest",
+            "library.algorithms.wallace.operators.diagnose.wallace_digest",
+            "WallaceDigest",
+        ),
+        (
+            "optimize",
+            "wallace_agent_proposer",
+            "library.algorithms.wallace.operators.optimize.wallace_agent_proposer",
+            "WallaceAgentProposer",
+        ),
+        (
+            "filter",
+            "wallace_placement",
+            "library.algorithms.wallace.operators.filter.wallace_placement",
+            "WallacePlacement",
+        ),
     ):
         registry.register(stage, name, module=module, implementation=implementation)
     for name, cls in (("model_summary", "ModelExperience"), ("facts_only", "FactsOnlyExperience")):
