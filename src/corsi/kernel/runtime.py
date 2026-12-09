@@ -116,6 +116,17 @@ def implementation(spec, method):
     return dict(spec)
 
 
+def _worker_model(model):
+    """Check every client of the Worker, its named models' included, before any execution constructs one."""
+    result = dict(model, client=implementation(model["client"], "invoke"))
+    if model.get("models"):
+        result["models"] = {
+            name: dict(named, client=implementation(named["client"], "invoke"))
+            for name, named in model["models"].items()
+        }
+    return result
+
+
 @keyword_aliases(surface="scope")
 class Kernel:
     def __init__(
@@ -238,7 +249,7 @@ class Kernel:
             implementation_id=implementation_id,
             primary_metric=primary_metric,
             run_seed=run_seed,
-            model=None if model is None else dict(model, client=implementation(model["client"], "invoke")),
+            model=None if model is None else _worker_model(model),
             operators={
                 k: implementation(
                     v,

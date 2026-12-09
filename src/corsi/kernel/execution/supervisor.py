@@ -431,12 +431,14 @@ def _work(directory):
 
             args[-1] = dataclasses.replace(args[-1], record=WorkerArtifacts(directory))
         if request.get("model") is not None:
-            from corsi.kernel.execution.worker_model import build_model
+            from corsi.kernel.execution.worker_model import build_models
 
-            args[-1] = dataclasses.replace(
-                args[-1],
-                model=build_model(directory, request["model"]),
-            )
+            model, named = build_models(directory, request["model"])
+            changes = dict(model=model)
+            # Only Optimize and Diagnose contexts declare named models.
+            if named and any(item.name == "models" for item in dataclasses.fields(args[-1])):
+                changes["models"] = named
+            args[-1] = dataclasses.replace(args[-1], **changes)
         if request.get("probe"):
             from corsi.kernel.evaluation.probe import WorkerProbe
 

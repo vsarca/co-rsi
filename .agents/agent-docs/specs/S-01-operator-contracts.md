@@ -89,7 +89,7 @@ FilterContext.history 为 ChangeSummary，包含父本、Train 条件摘要、�
 
 ## 5. 可用能力与限制
 
-当前内核在配置 Worker 时为 Diagnose 和 Optimize 注入 `model` 与 `record`；Filter 获得绑定父本、候选及 Train 集的 `probe`。FilterContext 增加缺省为 None 的 model、record；仅 required_capabilities 声明 model 的 Filter 在配置 Worker 时获得已计量模型能力，消耗归 worker_usage，报告使用 worker_filter 分组展示，不重复计账。其他 Filter 默认仍无模型。`ask` 仍不可用。Recipe 对能力声明进行装配检查。
+当前内核在配置 Worker 时为 Diagnose 和 Optimize 注入 `model` 与 `record`；Worker 声明命名模型 `worker.models` 时，两者另得 `models`，按名称提供各模型的已计量模型能力，与 `model` 共用同一执行内的用量计量和预算，用量按各自提供方与响应模型归入 worker_usage。未声明时 `models` 为空映射；Filter 获得绑定父本、候选及 Train 集的 `probe`。FilterContext 增加缺省为 None 的 model、record；仅 required_capabilities 声明 model 的 Filter 在配置 Worker 时获得已计量模型能力，消耗归 worker_usage，报告使用 worker_filter 分组展示，不重复计账。其他 Filter 默认仍无模型。`ask` 仍不可用。Recipe 对能力声明进行装配检查。
 
 Scope 限定接口与候选提交范围。进程级文件系统隔离的支持边界见 S-10。默认算子策略见 [S-08](S-08-basic-operators.md)，实现默认策略不会改变本规约的扩展边界。
 

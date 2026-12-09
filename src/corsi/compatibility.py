@@ -258,6 +258,11 @@ def recipe(value):
         if isinstance(owner, dict) and isinstance(owner.get(field), dict):
             binding = reference(owner[field])
             owner[field] = worker_reference(binding) if section == "worker" else binding
+    worker = result.get("worker")
+    if isinstance(worker, dict) and isinstance(worker.get("models"), dict):
+        for model in worker["models"].values():
+            if isinstance(model, dict) and isinstance(model.get("client"), dict):
+                model["client"] = worker_reference(reference(model["client"]))
     if isinstance(result.get("experience"), dict) and "operator" in result["experience"]:
         result["experience"]["operator"] = reference(result["experience"]["operator"])
         model = result["experience"].get("model")

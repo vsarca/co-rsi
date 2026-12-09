@@ -4,7 +4,7 @@
 
 `agent.target` — Role that executes the candidate.
 
-`agent.worker` — Backend used for diagnosis or editing. An operator that calls the model with its own messages, or runs its own tool-using agent, can set `kind: llm` to get the Worker's model itself; its endpoint, key and model name are read from the environment variables that `base_url_env`, `api_key_env` and `model_env` name. [Model Worker](../../../.agents/agent-docs/specs/S-11-recipe-assembly.md#模型-worker)
+`agent.worker` — Backend used for diagnosis or editing. An operator that calls the model with its own messages, or runs its own tool-using agent, can set `kind: llm` to get the Worker's model itself; its endpoint, key and model name are read from the environment variables that `base_url_env`, `api_key_env` and `model_env` name. `models` can declare more models by name, each configured the same way, which operators get from `ctx.models`. [Model Worker](../../../.agents/agent-docs/specs/S-11-recipe-assembly.md#模型-worker)
 
 
 ## Benchmark selection

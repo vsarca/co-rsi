@@ -116,3 +116,23 @@ def test_a_model_worker_refuses_harness_worker_options(tmp_path, offline_scene):
         _gepa(tmp_path, dict(MODEL_WORKER, max_turns=1))
     with pytest.raises((ExperimentError, ValueError), match="agent.worker.kind"):
         _gepa(tmp_path, dict(MODEL_WORKER, kind="agent"))
+
+
+def test_a_model_worker_names_its_models_in_the_recipe(tmp_path, offline_scene):
+    """``agent.worker.models`` becomes the Recipe's ``worker.models``, which the kernel accepts."""
+    from corsi.kernel.recipe import normalize_recipe
+    from corsi.run.experiment import plan_experiment
+
+    names = {key: MODEL_WORKER[key] for key in ("api_key_env", "base_url_env")}
+    models = dict(
+        digester=dict(names, model_env="DIGESTER_MODEL_NAME", max_tokens=2048),
+        research=dict(names, model_env="RESEARCH_MODEL_NAME"),
+    )
+    plan = plan_experiment(_gepa(tmp_path, dict(MODEL_WORKER, models=models)), tmp_path / "input")
+    normalize_recipe(plan["recipe"], base_dir=plan["base_dir"])
+    worker = plan["recipe"]["worker"]
+    assert "models" not in worker["client"]["config"]
+    assert sorted(worker["models"]) == ["digester", "research"]
+    digester = worker["models"]["digester"]["client"]
+    assert (digester["module"], digester["name"]) == ("corsi.substrate.metering.model_client", "EnvironmentModelClient")
+    assert digester["config"]["model_env"] == "DIGESTER_MODEL_NAME" and digester["config"]["max_tokens"] == 2048

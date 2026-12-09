@@ -134,6 +134,32 @@ def test_a_model_worker_skips_only_the_worker_turn_check():
         validate_evolution_profile(agent, dict(strategy="ahe", modules={}), operators={})
 
 
+def test_a_model_worker_names_its_models():
+    from corsi.run.harness import worker_selection
+
+    names = dict(api_key_env="OPENAI_API_KEY", base_url_env="OPENAI_BASE_URL")
+    models = dict(
+        research=dict(names, model_env="RESEARCH_MODEL_NAME"),
+        digester=dict(names, model_env="DIGESTER_MODEL_NAME", max_tokens=2048),
+    )
+    worker = dict(names, kind="llm", model_env="WORKER_MODEL_NAME", models=models)
+    selected = worker_selection(dict(backend="liteagent", worker=worker), {})
+    # Each named model is configured as the Worker's model is, with the same defaults.
+    assert list(selected["models"]) == ["digester", "research"]
+    assert selected["models"]["digester"]["max_tokens"] == 2048 and selected["models"]["research"]["max_tokens"] == 4096
+    assert "models" not in worker_selection(dict(backend="liteagent", worker=dict(worker, models=None)), {})
+    # The Experiment keeps the selection as its agent.worker, so selecting it again changes nothing.
+    assert worker_selection(dict(backend="liteagent", worker=selected), {}) == selected
+    for change, error in (
+        (dict(models={}), "nonempty mapping"),
+        (dict(models=dict(digester=dict(models["digester"], max_turns=1))), r"models\.digester\.max_turns is not a"),
+        (dict(models=dict(digester=dict(models["digester"], model_env="not a name"))), r"models\.digester\.model_env"),
+        (dict(kind=None), "agent.worker.models needs a model Worker"),
+    ):
+        with pytest.raises(ValueError, match=error):
+            worker_selection(dict(backend="liteagent", worker={**worker, **change}), {})
+
+
 def test_official_hello_world_matches_the_default_broker_policy():
     config = load_experiment("builtin:hello_world/jiuwenswarm.yaml")["config"]
     policy = yaml.safe_load((PROJECT / "config/broker.yaml").read_text())["model"]
