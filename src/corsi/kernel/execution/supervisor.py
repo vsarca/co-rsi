@@ -441,6 +441,10 @@ def _work(directory):
             from corsi.kernel.evaluation.probe import WorkerProbe
 
             args[-1] = dataclasses.replace(args[-1], probe=WorkerProbe(directory, request["deadline"]))
+        if request.get("run_state") and any(item.name == "run_state" for item in dataclasses.fields(args[-1])):
+            from corsi.kernel.execution.run_state import WorkerRunState
+
+            args[-1] = dataclasses.replace(args[-1], run_state=WorkerRunState(directory, request["deadline"]))
         if request.get("history"):
             from corsi.kernel.state.history import WorkerHistory
 
@@ -535,6 +539,7 @@ class ProcessExecutor:
         probe_service=None,
         history_service=None,
         session_service=None,
+        run_state_service=None,
         cancelled=lambda: False,
         event_context=None,
         environment=None,
@@ -578,6 +583,8 @@ class ProcessExecutor:
             logical["history"] = True
         if environment:
             logical["environment"] = environment
+        if run_state_service is not None:
+            logical["run_state"] = True
         if request_path.exists():
             saved = read(request_path)
             # Old execution requests may carry implementation digests. All dispatch
@@ -650,6 +657,8 @@ class ProcessExecutor:
                         history_service(directory)
                     if session_service is not None and not cancelled():
                         session_service(directory)
+                    if run_state_service is not None and not cancelled():
+                        run_state_service(directory)
                     yield None
             finally:
                 os.close(parent_write)

@@ -14,11 +14,22 @@ class Search:
     """One numbered stream of decisions over a managed frontier."""
 
     def __init__(
-        self, runtime, name, initial, *, kernel, open_streams, submit_call, submit_evaluation, qualify_key=None
+        self,
+        runtime,
+        name,
+        initial,
+        *,
+        kernel,
+        open_streams,
+        submit_call,
+        submit_evaluation,
+        qualify_key=None,
+        run_state=None,
     ):
         self._runtime = runtime
         self._kernel = kernel
         self._submit_call = submit_call
+        self._run_state = run_state
         self._submit_evaluation = submit_evaluation
         self._qualify_key = qualify_key
         _check_submission_key(kernel, name)
@@ -145,11 +156,13 @@ class Search:
         request = self._requests[key]
         managed = self._work_key(key)
         if request["kind"] == "call":
+            handler = self._run_state(key) if self._run_state is not None else None
             return self._submit_call(
                 self._bound_operator(request),
                 key=managed,
                 stage_input=request["stage_input"],
                 settle_cancelled=settle_cancelled,
+                **({"run_state": handler} if handler is not None else {}),
             )
         options = {k: v for k, v in request.items() if k not in {"kind", "key"}}
         return self._submit_evaluation(managed, settle_cancelled=settle_cancelled, **options)
@@ -177,13 +190,14 @@ class Search:
         self._delivery = delivery["completed"]
         return tuple(result)
 
-    def call_for_decision(self, child_key, operator, *, stage_input):
+    def call_for_decision(self, child_key, operator, *, stage_input, run_state=None):
         """Run a bound operator, including its metered model, under a stable child key."""
         if self._delivery is None:
             raise ValueError("Deliver completions before computing a decision")
         _check_submission_key(self._kernel, child_key)
         key = f"{self._prefix}:compute:{self._index}:{len(child_key)}:{child_key}"
-        return self._runtime.call(operator, key=key, stage_input=stage_input)
+        options = {"run_state": run_state} if run_state is not None else {}
+        return self._runtime.call(operator, key=key, stage_input=stage_input, **options)
 
     @event_operation
     def commit(self, *, state, successors=(), cancel=()):

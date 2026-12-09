@@ -159,6 +159,12 @@ search.drain_cancelled()
 
 如果决定需要模型，调用 `search.call_for_decision(child_key, operator, stage_input=...)`，为每个逻辑模型步骤使用稳定的子键，并传入已配置模型能力的受管算子。恢复会重新运行尚未提交的决定计算，向它交付同一组完成结果，并复用已提交的子调用。决定一旦提交，恢复会从下一次决定继续并按原键核对后继执行。准备发布运行终态前，调用 `drain_cancelled()` 等待已取消工作完成结算。
 
+#### 在调用进行中共享编排器状态
+
+有些方法的步骤在运行中共用持续变化的状态，例如一个 Optimize 的 Agent 查询研究数据库时，另一个 Diagnose 同时写入。这类状态由编排器持有。向 `call`、`submit_call` 或 `call_for_decision` 传入 `run_state`，即一个接收并返回 JSON 对象的函数；搜索流用 `runtime.search(name, initial, run_state=lambda key: handler)` 为每个调用请求给出处理函数或 None。Optimize 与 Diagnose 在调用中以 `ctx.run_state(request)` 读取或更新状态，更新对之后作答的请求立即可见。处理函数抛出的异常以 `{"error": ...}` 返回给算子。
+
+请求不进入调用身份，也不重放。需要跨恢复保留的状态，由算子在结果中一并返回、编排器重放结果时再次应用，或随搜索决策的 `state` 提交。同一逻辑键是否得到处理函数必须始终一致，否则恢复在途调用时报身份冲突。完整规则见 [S-21 3.1](../../../.agents/agent-docs/specs/S-21-orchestration.md#31-受管调用的输入)。
+
 #### 记录候选来源与正式选择
 
 优化阶段仍从一个编辑基线创建候选。提交生成记录时，将实际采用材料的来源尝试与参考过的 Train 评测分别交给编排入口。

@@ -106,13 +106,17 @@ def _call_context(kernel, key):
     )
 
 
-def _submit_bound_call(kernel, result_steps, operator, *, stage_input, key, adapt_inputs=None, settle_cancelled=False):
+def _submit_bound_call(
+    kernel, result_steps, operator, *, stage_input, key, adapt_inputs=None, settle_cancelled=False, run_state=None
+):
     _check_submission_key(kernel, key)
     if not isinstance(operator, BoundOperator):
         raise TypeError("Expected a bound operator")
     return kernel.coordinator.submit(
         key,
-        lambda: result_steps(operator, stage_input, key, adapt_inputs=adapt_inputs, cooperative=True),
+        lambda: result_steps(
+            operator, stage_input, key, adapt_inputs=adapt_inputs, cooperative=True, run_state=run_state
+        ),
         context=_call_context(kernel, key),
         settle_cancelled=settle_cancelled,
     )
@@ -149,23 +153,35 @@ class OrchestrationRuntime:
         return self._kernel.scope.spec
 
     @event_operation
-    def call(self, operator, *, stage_input, key, adapt_inputs=None):
+    def call(self, operator, *, stage_input, key, adapt_inputs=None, run_state=None):
         """Execute a bound operator with the stage data supplied as ``stage_input``.
 
         On resume, reuse a committed result with the same logical ``key``,
         operator binding, input, and input adapter.
+
+        ``run_state``, for Optimize and Diagnose, is a handler for run state the
+        orchestrator owns: the operator sends it JSON requests as
+        ``ctx.run_state(request)`` while the call runs, to read or update that
+        state. Requests are not part of the call's identity and are not replayed
+        (``corsi.kernel.execution.run_state``).
         """
         return self._kernel.coordinator.run_calls(
-            [lambda: self._call_steps(operator, call_input=stage_input, key=key, adapt_inputs=adapt_inputs)],
+            [
+                lambda: self._call_steps(
+                    operator, call_input=stage_input, key=key, adapt_inputs=adapt_inputs, run_state=run_state
+                )
+            ],
             contexts=[_call_context(self._kernel, key)],
         )[0]
 
     @event_operation
-    def submit_call(self, operator, *, stage_input, key, adapt_inputs=None):
-        """Queue a bound operator and return its in-process handle."""
-        return self._submit_call(operator, stage_input=stage_input, key=key, adapt_inputs=adapt_inputs)
+    def submit_call(self, operator, *, stage_input, key, adapt_inputs=None, run_state=None):
+        """Queue a bound operator and return its in-process handle. ``run_state`` is as for ``call``."""
+        return self._submit_call(
+            operator, stage_input=stage_input, key=key, adapt_inputs=adapt_inputs, run_state=run_state
+        )
 
-    def _submit_call(self, operator, *, stage_input, key, adapt_inputs=None, settle_cancelled=False):
+    def _submit_call(self, operator, *, stage_input, key, adapt_inputs=None, settle_cancelled=False, run_state=None):
         return _submit_bound_call(
             self._kernel,
             self._result_steps,
@@ -174,6 +190,7 @@ class OrchestrationRuntime:
             key=key,
             adapt_inputs=adapt_inputs,
             settle_cancelled=settle_cancelled,
+            run_state=run_state,
         )
 
     @event_operation
@@ -182,8 +199,13 @@ class OrchestrationRuntime:
         return _submit_evaluation(self._kernel, key, snapshot_id, split, attempt, task_ids, **options)
 
     @event_operation
-    def search(self, name, initial):
-        """Open or recover a durable managed search stream."""
+    def search(self, name, initial, *, run_state=None):
+        """Open or recover a durable managed search stream.
+
+        ``run_state``, when given, maps a call request's logical key to that call's
+        ``run_state`` handler (as for ``call``), or to None. Handlers are not part
+        of the stream's journal: a recovered stream asks for them again.
+        """
         from .search import Search
 
         return Search(
@@ -194,6 +216,7 @@ class OrchestrationRuntime:
             open_streams=self._searches,
             submit_call=self._submit_call,
             submit_evaluation=partial(_submit_evaluation, self._kernel),
+            run_state=run_state,
         )
 
     @event_operation
@@ -205,7 +228,7 @@ class OrchestrationRuntime:
         """Request cancellation. Wait for the handle to observe its terminal state."""
         return self._kernel.coordinator.cancel(handle)
 
-    def _call_steps(self, operator, *, call_input, key, adapt_inputs=None, cooperative=False):
+    def _call_steps(self, operator, *, call_input, key, adapt_inputs=None, cooperative=False, run_state=None):
         if not isinstance(key, str) or not key or key.startswith("runtime:"):
             raise ValueError("Expected a nonempty logical call key")
         with self._kernel.coordinator.logical_call("operator", key):
@@ -216,12 +239,15 @@ class OrchestrationRuntime:
                     key=key,
                     adapt_inputs=adapt_inputs,
                     cooperative=cooperative,
+                    run_state=run_state,
                 )
             )
 
-    def _bound_call_steps(self, operator, *, call_input, key, adapt_inputs, cooperative):
+    def _bound_call_steps(self, operator, *, call_input, key, adapt_inputs, cooperative, run_state=None):
         if not isinstance(operator, BoundOperator):
             raise TypeError("Expected a bound operator")
+        if run_state is not None and (not callable(run_state) or operator.stage not in ("optimize", "diagnose")):
+            raise ValueError("run_state is a callable for Optimize or Diagnose calls")
         role = operator.role or operator.stage
         if "ctx" in call_input:
             call_input = dict(call_input, ctx=self._kernel.round_configuration.context(role, call_input["ctx"]))
@@ -299,6 +325,7 @@ class OrchestrationRuntime:
                 call_key=key,
                 role=role,
                 scope_spec=operator.scope_spec,
+                **({"run_state": run_state} if run_state is not None else {}),
             )
             if cooperative and operator.complete_steps is not None:
                 value = yield from operator.complete_steps(value, call_input, key)
@@ -446,7 +473,7 @@ class OrchestrationRuntime:
                 raise ValueError("Batch result identity conflict")
         return results
 
-    def _result_steps(self, operator, item, key, *, adapt_inputs=None, cooperative=False):
+    def _result_steps(self, operator, item, key, *, adapt_inputs=None, cooperative=False, run_state=None):
         try:
             value = yield from self._call_steps(
                 operator,
@@ -454,6 +481,7 @@ class OrchestrationRuntime:
                 key=key,
                 adapt_inputs=adapt_inputs,
                 cooperative=cooperative,
+                run_state=run_state,
             )
         except (
             ExecutionFailed,
@@ -1755,8 +1783,10 @@ class ScopedRuntime:
             **options,
         )
 
-    def submit_call(self, operator, *, stage_input, key, adapt_inputs=None):
-        return self._submit_call(operator, stage_input=stage_input, key=key, adapt_inputs=adapt_inputs)
+    def submit_call(self, operator, *, stage_input, key, adapt_inputs=None, run_state=None):
+        return self._submit_call(
+            operator, stage_input=stage_input, key=key, adapt_inputs=adapt_inputs, run_state=run_state
+        )
 
     def _submit_call(self, operator, *, stage_input, key, **options):
         return _submit_bound_call(
@@ -1769,7 +1799,7 @@ class ScopedRuntime:
         )
 
     @event_operation
-    def search(self, name, initial):
+    def search(self, name, initial, *, run_state=None):
         from .search import Search
 
         return Search(
@@ -1781,6 +1811,7 @@ class ScopedRuntime:
             submit_call=self._submit_call,
             submit_evaluation=self._submit_evaluation,
             qualify_key=self._qualify_key,
+            run_state=run_state,
         )
 
     def wait_any(self, handles):
@@ -1835,12 +1866,13 @@ class ScopedRuntime:
         q_key = self._qualify_key(key) if key is not None else None
         return self._base.rollout_input(self._qualify_attempt(attempt), parent, ctx, key=q_key)
 
-    def call(self, operator, *, stage_input, key, adapt_inputs=None):
+    def call(self, operator, *, stage_input, key, adapt_inputs=None, run_state=None):
         res = self._base.call(
             operator,
             stage_input=self._qualify_input(stage_input),
             key=self._qualify_key(key),
             adapt_inputs=adapt_inputs,
+            run_state=run_state,
         )
         if operator.stage == "diagnose":
             self.last_diagnosis = res
