@@ -63,3 +63,58 @@ def test_release_client_transient_error_uses_stage_recovery():
     with pytest.raises(AdapterError) as error:
         asyncio.run(client.invoke(messages=[]))
     assert error.value.retryable
+
+
+def test_the_client_sends_its_reasoning_settings_as_its_endpoint_takes_them(monkeypatch):
+    """``reasoning`` and ``endpoint_profile`` reach agent-core, which writes them for the endpoint: on a vLLM
+    endpoint, Qwen's chat-template switch; a call's own ``reasoning`` replaces the configured one."""
+    import asyncio
+
+    from corsi.substrate.configuration import ConfigurationError
+    from corsi.substrate.metering.model_client import AgentCoreClient
+    from tests.support.liteagent_http import provider
+
+    names = dict(model="worker", client_provider="OpenAI", api_base="http://127.0.0.1:1/v1", api_key_env="CORSI_KEY")
+    assert AgentCoreClient.normalize_config(names, base_dir=None) == dict(
+        names, timeout=30, max_tokens=4096, temperature=None
+    ), "Unset settings stay out of the configuration, so existing Recipes keep their identity"
+    with pytest.raises(ConfigurationError, match="reasoning"):
+        AgentCoreClient.normalize_config(dict(names, reasoning=dict(mode="sometimes")), base_dir=None)
+    with pytest.raises(ConfigurationError, match="reasoning"):
+        AgentCoreClient.normalize_config(dict(names, reasoning="high"), base_dir=None)
+    with pytest.raises(ConfigurationError, match="endpoint_profile"):
+        AgentCoreClient.normalize_config(dict(names, endpoint_profile=""), base_dir=None)
+    with pytest.raises(ConfigurationError, match="max_tokens"):
+        AgentCoreClient.normalize_config(dict(names, max_tokens=0), base_dir=None)
+    with provider() as (llm, requests):
+        config = AgentCoreClient.normalize_config(
+            dict(names, api_base=llm["base_url"], reasoning=dict(mode="enabled"), endpoint_profile="vllm"),
+            base_dir=None,
+        )
+        assert config["reasoning"] == dict(mode="enabled") and config["endpoint_profile"] == "vllm"
+        monkeypatch.setenv("CORSI_KEY", llm["api_key"])
+        client = AgentCoreClient(**config)
+        asyncio.run(client.invoke(messages=[dict(role="user", content="x")]))
+        asyncio.run(client.invoke(messages=[dict(role="user", content="x")], reasoning=dict(mode="disabled")))
+    configured, overridden = requests
+    assert configured["chat_template_kwargs"] == {"enable_thinking": True}
+    assert overridden["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+def test_the_client_can_send_no_output_limit(monkeypatch):
+    """``max_tokens: null`` sends no output limit, so the model's own limit applies; the default still sends 4096."""
+    import asyncio
+
+    from corsi.substrate.metering.model_client import AgentCoreClient
+    from tests.support.liteagent_http import provider
+
+    with provider() as (llm, requests):
+        monkeypatch.setenv("CORSI_KEY", llm["api_key"])
+        names = dict(model="worker", client_provider="OpenAI", api_base=llm["base_url"], api_key_env="CORSI_KEY")
+        unlimited = AgentCoreClient.normalize_config(dict(names, max_tokens=None), base_dir=None)
+        assert unlimited["max_tokens"] is None
+        for config in (unlimited, AgentCoreClient.normalize_config(names, base_dir=None)):
+            asyncio.run(AgentCoreClient(**config).invoke(messages=[dict(role="user", content="x")]))
+    sent_unlimited, sent_default = requests
+    assert "max_tokens" not in sent_unlimited and "max_completion_tokens" not in sent_unlimited
+    assert sent_default["max_tokens"] == 4096
