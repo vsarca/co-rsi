@@ -63,3 +63,40 @@ def test_release_client_transient_error_uses_stage_recovery():
     with pytest.raises(AdapterError) as error:
         asyncio.run(client.invoke(messages=[]))
     assert error.value.retryable
+
+
+def test_the_model_worker_reads_its_model_from_the_environment(monkeypatch):
+    import asyncio
+
+    import openjiuwen.core.foundation.llm as llm
+
+    from corsi.substrate.configuration import ConfigurationError
+    from corsi.substrate.metering.model_client import EnvironmentModelClient
+
+    captured = {}
+
+    class Model:
+        def __init__(self, client, request):
+            captured.update(client=client, request=request)
+
+        async def invoke(self, **kwargs):
+            return "response"
+
+    names = dict(api_key_env="CORSI_TEST_KEY", base_url_env="CORSI_TEST_BASE", model_env="CORSI_TEST_MODEL")
+    with pytest.raises(ConfigurationError):
+        EnvironmentModelClient.normalize_config(dict(names, model_env="not a name"), base_dir=None)
+    config = EnvironmentModelClient.normalize_config(names, base_dir=None)
+    assert config == dict(names, timeout=600, max_tokens=4096, temperature=None, client_provider="OpenAI")
+    with pytest.raises(ValueError, match="CORSI_TEST_KEY, CORSI_TEST_BASE, CORSI_TEST_MODEL"):
+        EnvironmentModelClient(**config)
+    monkeypatch.setattr(llm, "Model", Model)
+    for name, value in (
+        ("CORSI_TEST_KEY", "k"),
+        ("CORSI_TEST_BASE", "https://example.invalid/v1"),
+        ("CORSI_TEST_MODEL", "openai/worker"),
+    ):
+        monkeypatch.setenv(name, value)
+    client = EnvironmentModelClient(**config)
+    assert asyncio.run(client.invoke(messages=[dict(role="user", content="x")])) == "response"
+    assert captured["request"].model_name == "worker" and captured["client"].api_base == "https://example.invalid/v1"
+    assert captured["client"].timeout == 600 and captured["request"].max_tokens == 4096

@@ -380,6 +380,10 @@ Experiment YAML 同样接受 `loop.concurrency`，通过同一 concurrency_optio
 
 装配入口在 run 身份和 Archive 确定后创建事件服务，准备执行和 Kernel 共用该服务，退出运行上下文后统一刷新关闭。日志作用域不创建事件服务；只读报告不打开可写运行入口。
 
+## 模型 Worker
+
+公开 Experiment 可用 `agent.worker.kind: llm` 选择模型 Worker：算子的 `ctx.model` 即 Worker 的模型本身（`EnvironmentModelClient`），供以自己的消息调用模型或自行运行带工具 Agent 的算子使用。它接受 `api_key_env`、`base_url_env`、`model_env` 三个环境变量名、`client_provider`（默认 `OpenAI`）及 `AgentCoreClient` 的调用设置，`timeout` 默认 `600`；其余字段（包括 Harness Worker 的选项）被拒绝。模型、端点与密钥在算子进程内按这些环境变量解析，端点与密钥不进入 Recipe 和运行身份。模型 Worker 没有轮次，不适用资源演进的单轮文本 Worker 要求，方法自身的检查照常执行。未设置 `kind` 时仍为 Harness Worker，编译出的 Recipe 与此前相同。
+
 ## JiuwenSwarm Worker 执行方式冻结
 
 公开 Experiment 可用 `agent.worker.execution: process` 显式选择进程 Worker，此时不继承 Target 镜像。实际 Worker 为 JiuwenSwarm 时，默认使用 Broker，已配置本地 Worker 环境的情况除外。新 Recipe 将该选择存为 AgentClient 的 `worker_execution`，实际工厂、流式网关与选项检查消费同一值。历史 Recipe 缺少该内部字段时按 process 解释，不能用当前 Harness 注册表的能力改变已有运行。公开 Experiment 不接受内部 worker_execution 字段。Broker 模式必须提供 Task 镜像，不自动降级为 process；其后端环境由 Task 镜像持有。

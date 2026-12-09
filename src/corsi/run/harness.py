@@ -47,6 +47,39 @@ def _runtime(backend, source_dir, python_executable, environment, cancelled, *, 
     return selected, native
 
 
+#: The model Worker (``agent.worker.kind: llm``): operators get the Worker's model itself, not a Harness Worker.
+LLM_WORKER = "corsi.substrate.metering.model_client:EnvironmentModelClient"
+
+
+def llm_worker(options):
+    """True for a model Worker (``kind: llm``); any other ``kind`` is refused."""
+    kind = (options or {}).get("kind")
+    if kind not in (None, "llm"):
+        raise ValueError("agent.worker.kind must be llm, or absent for a Harness Worker")
+    return kind == "llm"
+
+
+def llm_worker_config(options):
+    """The model Worker's client configuration, checked: its fields are ``EnvironmentModelClient``'s, so a Harness
+    Worker option is refused."""
+    config = {key: value for key, value in options.items() if key != "kind"}
+    return _environment_model_config(config, "agent.worker")
+
+
+def _environment_model_config(config, path):
+    """``config`` checked as ``EnvironmentModelClient``'s; an error names the field under ``path``."""
+    from corsi.substrate.configuration import ConfigurationError
+    from corsi.substrate.metering.model_client import EnvironmentModelClient
+
+    try:
+        return EnvironmentModelClient.normalize_config(config, base_dir=None)
+    except ConfigurationError as exc:
+        field = f"{path}.{exc.path}" if exc.path else path
+        if exc.reason == "Unknown field":
+            raise ValueError(f"{field} is not a model Worker option") from exc
+        raise ValueError(f"{field}: {exc.reason}") from exc
+
+
 def effective_worker(backend, options=None, *, operators=None):
     """Resolve the actual Worker independently from the Task's native runtime."""
     options = options or {}
@@ -54,6 +87,8 @@ def effective_worker(backend, options=None, *, operators=None):
         raise ValueError(
             "agent.worker.type refers to the retired FlashRSI Worker; select a Harness with agent.worker.backend"
         )
+    if llm_worker(options):
+        return dict(kind="llm", backend="llm", client=LLM_WORKER, options={}, builtin_editor=False)
     from corsi.run.native_methods import is_liteagent_editor
 
     builtin = is_liteagent_editor((operators or {}).get("optimize", {}))
@@ -77,6 +112,8 @@ def container_only_target(config, worker=None):
         return True
     if worker is None:
         worker = worker_selection(agent, orchestrator["operators"])
+    if worker.get("kind") == "llm":
+        return True
     return bool(worker.get("container_image") or worker.get("environment") or worker["backend"] != backend)
 
 
@@ -133,6 +170,8 @@ def configure_recipe_editor(recipe, operators):
 
 def worker_selection(agent, operators):
     options = dict(agent["worker"])
+    if llm_worker(options):
+        return dict(llm_worker_config(options), kind="llm")
     selection = effective_worker(agent["backend"], options, operators=operators)
     options.update(selection["options"], backend=selection["backend"])
     image = worker_image(agent, selection["backend"])
@@ -156,6 +195,8 @@ def worker_selection(agent, operators):
 
 def worker_configuration(backend, native, options, *, cancelled=None, operators=None):
     options = dict(options)
+    if llm_worker(options):
+        return effective_worker(backend, options), llm_worker_config(options)
     execution = options.pop("execution", None)
     worker = effective_worker(backend, options, operators=operators)
     actual_backend = worker["backend"]
@@ -221,14 +262,17 @@ def validate_evolution_profile(agent, policy, *, operators=None):
     worker = agent.get("worker", {})
     if "type" in worker:
         effective_worker(agent["backend"], worker, operators=operators)
-    worker_backend = effective_worker(agent["backend"], worker, operators=operators)["backend"]
-    broker_worker = worker.get("container_image") and harness(worker_backend).broker_worker
-    if worker_backend == "jiuwenswarm":
-        broker_worker = (
-            jiuwen_worker_execution(worker.get("execution"), local=worker.get("environment") is not None) == "broker"
-        )
-    if not broker_worker and worker.get("max_turns") != 1:
-        raise ValueError("Resource evolution uses a one-turn text Worker")
+    # A model Worker has no turns: its operators call the model themselves. The checks below still apply.
+    if not llm_worker(worker):
+        worker_backend = effective_worker(agent["backend"], worker, operators=operators)["backend"]
+        broker_worker = worker.get("container_image") and harness(worker_backend).broker_worker
+        if worker_backend == "jiuwenswarm":
+            broker_worker = (
+                jiuwen_worker_execution(worker.get("execution"), local=worker.get("environment") is not None)
+                == "broker"
+            )
+        if not broker_worker and worker.get("max_turns") != 1:
+            raise ValueError("Resource evolution uses a one-turn text Worker")
     strategy = policy["strategy"]
     if agent["backend"] == "jiuwenswarm-source" and strategy == "ahe":
         from corsi.agents.components import _covers

@@ -633,7 +633,16 @@ def _validate_config(value, path, sources):
             backend = agent["backend"]
             environment = agent.get("environment")
         else:
-            worker_options = worker_selection(agent, value["orchestrator"]["operators"])
+            try:
+                worker_options = worker_selection(agent, value["orchestrator"]["operators"])
+            except ValueError as exc:
+                raise ExperimentError(str(exc)) from exc
+            if worker_options.get("kind") == "llm":
+                # Operators call the Worker's model themselves: no Harness Worker to check.
+                roles[role] = dict(
+                    backend="llm", execution="process", image=None, budget=dict(timeout=worker_options["timeout"])
+                )
+                continue
             config = dict(worker_options)
             backend = config.pop("backend")
             environment = config.pop("environment", None)

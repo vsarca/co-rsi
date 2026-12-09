@@ -123,6 +123,17 @@ def test_experiment_plan_checks_paths_within_registered_category(tmp_path, monke
     assert not destination.exists()
 
 
+def test_a_model_worker_skips_only_the_worker_turn_check():
+    from corsi.run.harness import validate_evolution_profile
+
+    agent = dict(backend="jiuwenswarm", worker=dict(kind="llm", model_env="WORKER_MODEL_NAME"))
+    # A model Worker has no turns, so no one-turn text Worker is required.
+    validate_evolution_profile(agent, dict(strategy="gepa", modules={}), operators={})
+    # The method checks after it still apply.
+    with pytest.raises(ValueError, match="built-in LiteAgent editor"):
+        validate_evolution_profile(agent, dict(strategy="ahe", modules={}), operators={})
+
+
 def test_official_hello_world_matches_the_default_broker_policy():
     config = load_experiment("builtin:hello_world/jiuwenswarm.yaml")["config"]
     policy = yaml.safe_load((PROJECT / "config/broker.yaml").read_text())["model"]
