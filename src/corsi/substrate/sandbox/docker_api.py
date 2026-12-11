@@ -10,9 +10,20 @@ from .payload import MAX_BYTES
 
 
 class DockerError(RuntimeError):
-    def __init__(self, status):
+    def __init__(self, status, message=""):
         self.status = status
-        super().__init__(f"Docker operation failed (HTTP {status})")
+        #: Docker's own reason (its response's ``message``), cut short; empty when it gave none.
+        self.message = message
+        super().__init__(f"Docker operation failed (HTTP {status})" + (f": {message}" if message else ""))
+
+
+def _reason(raw):
+    """The ``message`` of a Docker error response, at most 300 characters."""
+    try:
+        message = json.loads(raw).get("message")
+    except (ValueError, AttributeError):
+        return ""
+    return message[:300] if isinstance(message, str) else ""
 
 
 class _Connection(http.client.HTTPConnection):
@@ -60,7 +71,7 @@ class DockerAPI:
             if len(raw) > MAX_BYTES * 2:
                 raise ValueError("Docker response exceeds sandbox limit")
             if not 200 <= response.status < 300:
-                raise DockerError(response.status)
+                raise DockerError(response.status, _reason(raw))
             return raw
         finally:
             connection.close()
