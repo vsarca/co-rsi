@@ -17,6 +17,7 @@ files:
 - library/algorithms/skillopt/orchestrator.py
 - library/algorithms/skillopt/config.py
 - library/algorithms/opro/orchestrator.py
+- src/corsi/kernel/execution/run_state.py
 sources:
 - id: D-20261116-1028-evolution-orchestrator
   author: zhangzhongteng
@@ -184,3 +185,7 @@ Tetris 以角色排名和存活时间为比较指标，训练方向和比赛评�
 ## Composite 的阶段交接
 
 Composite 为每次阶段调用创建 ScopedRuntime。阶段策略继续使用通用算子和评估接口，ScopedRuntime 负责限定可见文件和算子角色，并为调用键加上阶段实例标识。Composite 在阶段结束时选定交接快照，并把可用的 Train 诊断交给下一阶段。内核管理候选提交和恢复。
+
+## 编排器持有的运行状态
+
+有些方法在步骤之间共享运行中持续变化的状态，例如一个步骤的 Agent 读取研究数据库，另一个步骤同时向其中写入。状态由编排器持有，编排器在 `runtime.call`、`submit_call` 或搜索流传入处理函数，Optimize 与 Diagnose 在调用进行中以 `ctx.run_state(request)` 读取或更新。请求与答复沿用 history 和 probe 的方式，以文件形式放在执行目录，协调器每次调度时作答。请求不进入调用身份，也不重放，因此复用已提交结果的调用不再发送请求。需要跨恢复保留的状态由算子在结果中一并返回，由编排器重放结果时重建，或随搜索决策提交。当前行为由 [S-21](../../specs/S-21-orchestration.md) 规定。

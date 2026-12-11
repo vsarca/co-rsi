@@ -73,7 +73,9 @@ ACE 经验编号、去重、计数与 ADD 校验由 ACE Optimize 实现；共用
 
 ### 3.1 受管调用的输入
 
-call 的签名为 `call(operator, *, stage_input, key, adapt_inputs=None)`，map 为 `map(operator, *, inputs, keys, batch_key=None, max_concurrency=None)`。stage_input 是阶段绑定校验的字典；每次调用均包含 attempt 和算子 ctx。相同 attempt 可安排多个不同 key 的同类调用。下表列出内置绑定所需的业务字段；框架根据角色适配到 S-01 的算子方法。
+call 的签名为 `call(operator, *, stage_input, key, adapt_inputs=None, run_state=None)`，map 为 `map(operator, *, inputs, keys, batch_key=None, max_concurrency=None)`。stage_input 是阶段绑定校验的字典；每次调用均包含 attempt 和算子 ctx。相同 attempt 可安排多个不同 key 的同类调用。下表列出内置绑定所需的业务字段；框架根据角色适配到 S-01 的算子方法。
+
+`run_state` 仅用于 Optimize 与 Diagnose。编排器持有某些在步骤之间共享且运行中持续变化的状态（例如一个步骤的 Agent 读取、另一个步骤同时写入的研究数据库）时，在 `call` 或 `submit_call` 传入处理该状态的可调用对象，它接收并返回 JSON 对象。`runtime.search(name, initial, *, run_state=None)` 的 `run_state` 按调用请求的逻辑键返回该调用的处理函数或 None，`call_for_decision` 同样接受 `run_state`。算子以 `ctx.run_state(request)` 在调用进行中读取或更新该状态，同一步骤的多个线程可同时发送请求。算子等待答复，所以一次更新对之后作答的所有请求可见。协调器在每次调度时作答。处理函数与请求都不属于调用身份或搜索日志，也不重放：恢复时复用已提交结果的调用不再发送请求，重新执行的调用重新发送，恢复的搜索流重新取得处理函数。因此需要跨恢复保留的状态必须能从已提交事实重建：更新运行状态的算子同时在结果中返回这些更新，由编排器重放该结果时再次应用，或随搜索决策的 `state` 一并提交。可调用对象抛出的异常以 `{"error": ...}` 返回给算子，不使运行失败。是否传入 `run_state` 记入执行请求：恢复已派发但未提交的调用时，必须与首次派发同样传入或不传，否则按执行身份冲突处置。搜索流的 `run_state` 因此对同一逻辑键始终作同样的选择。
 
 | 角色 | stage_input 的业务字段 | 返回值 |
 | --- | --- | --- |
@@ -173,17 +175,17 @@ map 在完成时立即保存单项结果，其他项继续推进，返回顺序�
 
 ### 12.3 异步句柄
 
-- `submit_call` 和 `submit_evaluation` 在当前格式的运行中排队并立即返回句柄。调用和评测沿用各自的稳定标识、输入核对、归档记录和停止约束。同一逻辑标识已有执行在途时，重叠执行报身份冲突。
+- `submit_call` 和 `submit_evaluation` 在当前格式的运行中排队并立即返回句柄。调用和评测沿用各自的稳定标识、输入核对、归档记录和停止约束。同一逻辑标识已有执行在途时，重叠执行报身份冲突。`submit_call` 与 `call` 一样接受 `run_state`，规则见 3.1。
 - `wait_any(handles)` 接受当前运行中的非空句柄集合，驱动调度器，返回集合内最先被确认完成的一个句柄。编排器从待处理集合移除已处理的句柄。`handle.result()` 在完成后返回 `CallResult`。算子业务失败保存在 `CallResult.error`，设施和预算异常由 `result()` 抛出。
 - `cancel(handle)` 返回是否接受了新的取消请求。未派发的物理执行可撤销。已启动执行通过监督器取消，并等待现有执行路径归档结果和用量。取消与自然完成竞争时，先产生的物理结果仍可归档。取消终态的 `result()` 抛出 `CancelledError`。终止确认失败时由 `result()` 抛出执行异常。
 - 句柄、完成交付顺序和取消请求只在当前进程中有效。发布运行终态前须等待在途句柄结束。同步 `map` 继续按输入顺序返回。
 
 ### 12.4 恢复搜索决策
 
-- `runtime.search(name, initial)` 冻结根请求及其顺序。恢复使用相同根请求。一个流内的工作键唯一，后继请求保留类型、输入和逻辑键，由现有受管接口执行。
+- `runtime.search(name, initial, *, run_state=None)` 冻结根请求及其顺序。恢复使用相同根请求。一个流内的工作键唯一，后继请求保留类型、输入和逻辑键，由现有受管接口执行。`run_state` 不属于流的身份，按 3.1 为各调用请求取得处理函数。
 - `search.wait_completed()` 先记录当前实际交付的完成集合及其顺序，再返回结果。恢复同一次未提交的决策时，只交付这个集合，后续完成的活跃工作留给下一次决定。
 - `search.commit(state=..., successors=..., cancel=...)` 在同一条记录中提交当前交付的全部键、算法状态、后继请求与放弃的待处理键。决策编号单调增加。恢复跳过已提交的决策计算，按原身份派发或核对后继。
-- `search.call_for_decision(child_key, ...)` 以流、决策序号和子键标识受管调用。已提交的子调用结果可以复用。启动后的中断仍按执行结束证明、重试资格和剩余期限处置。
+- `search.call_for_decision(child_key, ...)` 以流、决策序号和子键标识受管调用。已提交的子调用结果可以复用。启动后的中断仍按执行结束证明、重试资格和剩余期限处置。它同样接受 `run_state`。
 - 放弃只适用于尚未消费的待处理请求。迟到结果保留原执行计量，之后的完成交付排除该请求。`search.drain_cancelled()` 在结束前等待取消的结算，并传播执行终态确认失败。
 
 ## 13 方法终态和最终选择

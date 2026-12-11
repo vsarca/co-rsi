@@ -101,6 +101,8 @@ class DiagnoseContext(OperatorContext):
     ask: Callable[[str], str] | None = None
     history: "HistoryQuery | None" = None
     model_catalog: ModelCatalogReadPort | None = None
+    #: Run state the orchestrator owns, when it passed ``run_state=`` (``corsi.kernel.execution.run_state``).
+    run_state: Callable[[dict], dict] | None = None
 
 
 class HistoryQuery(Protocol):
@@ -126,6 +128,8 @@ class OptimizeContext(OperatorContext):
     model_catalog: ModelCatalogReadPort | None = None
     trainer: TrainerPort | None = None
     history_query: HistoryQuery | None = None
+    #: Run state the orchestrator owns, when it passed ``run_state=`` (``corsi.kernel.execution.run_state``).
+    run_state: Callable[[dict], dict] | None = None
 
 
 @dataclass(frozen=True, kw_only=True)

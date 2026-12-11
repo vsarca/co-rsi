@@ -30,6 +30,7 @@ from corsi.contracts.validation import (
     InvalidOperatorOutput,
     validate_optimize_result,
 )
+from corsi.kernel.execution.run_state import RunStateService
 from corsi.kernel.execution.supervisor import (
     ExecutionFailed,
     ExecutionUncertain,
@@ -370,6 +371,7 @@ class Kernel:
         call_key=None,
         role=None,
         scope_spec=None,
+        run_state=None,
     ):
         """Drive one bound operator through the managed stage scheduler."""
         return self._stage_steps(
@@ -381,6 +383,7 @@ class Kernel:
             call_key=call_key,
             role=role,
             scope_spec=scope_spec,
+            run_state=run_state,
         )
 
     def _stage_steps(
@@ -394,6 +397,7 @@ class Kernel:
         call_key=None,
         role=None,
         scope_spec=None,
+        run_state=None,
     ):
         self.active_stage = stage
         role = role or stage
@@ -598,6 +602,7 @@ class Kernel:
                                 ),
                                 probe_service=probe_service,
                                 **({"history_service": history_service} if history_service is not None else {}),
+                                **({"run_state_service": RunStateService(run_state)} if run_state is not None else {}),
                                 workspace=workspace,
                                 model=self._model_configuration(
                                     attempt,
