@@ -687,6 +687,10 @@ def _assemble(
             ):
                 if model_config and active_reference(config, path):
                     models.append((model_config["provider"], model_config["model_name"]))
+                    models.extend(
+                        (named["provider"], named["model_name"])
+                        for named in (model_config.get("models") or {}).values()
+                    )
             for component, binding in ((target_instance, target), (benchmark_instance, grader)):
                 if binding["metering"] != "none":
                     models.append(

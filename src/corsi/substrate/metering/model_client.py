@@ -7,18 +7,16 @@ import os
 class AgentCoreClient:
     metering = "external"
     retry_safe = True
+    #: The call settings and their defaults; the other fields name the model, its endpoint and its key.
+    SETTINGS = {"timeout": 30, "max_tokens": 4096, "temperature": None, "reasoning": None, "endpoint_profile": None}
 
     @classmethod
     def normalize_config(cls, config, *, base_dir):
         from urllib.parse import urlsplit
 
-        from corsi.substrate.configuration import ConfigurationError, fields, integer, number, text
+        from corsi.substrate.configuration import ConfigurationError, fields, text
 
-        result = fields(
-            config,
-            {"timeout": 30, "max_tokens": 4096, "temperature": None, "reasoning": None, "endpoint_profile": None},
-            ("model", "client_provider", "api_base", "api_key_env"),
-        )
+        result = fields(config, cls.SETTINGS, ("model", "client_provider", "api_base", "api_key_env"))
         for key in ("model", "client_provider", "api_base", "api_key_env"):
             text(result[key], key)
         if not result["api_key_env"].isidentifier():
@@ -31,6 +29,13 @@ class AgentCoreClient:
             raise ConfigurationError("api_base", url_error)
         if url.query or url.fragment:
             raise ConfigurationError("api_base", url_error)
+        return cls.normalize_settings(result)
+
+    @classmethod
+    def normalize_settings(cls, result):
+        """Check the call settings (``SETTINGS``) of a configuration that holds them all."""
+        from corsi.substrate.configuration import integer, number
+
         number(result["timeout"], "timeout")
         # None sends no output limit: the model's own limit applies.
         if result["max_tokens"] is not None:
@@ -157,3 +162,42 @@ def _model_options(result):
         except ValueError as exc:
             raise ConfigurationError("reasoning", error) from exc
     return result
+
+
+class EnvironmentModelClient(AgentCoreClient):
+    """The Worker's model itself, for operators that call it with their own messages or run their own agents on it:
+    an Experiment's ``agent.worker`` with ``kind: llm``.
+
+    Environment variables name the model, its endpoint and its key. They are read in the operator's process, as a
+    Harness Worker reads its model's (``native_llm``), so neither the endpoint nor the key enters the Recipe or the
+    run's identity. Every other setting is ``AgentCoreClient``'s.
+    """
+
+    #: The configuration fields that name the environment variables.
+    ENVIRONMENT = ("api_key_env", "base_url_env", "model_env")
+    #: A Worker's call may write a long reply, so its default timeout is longer than ``AgentCoreClient``'s.
+    SETTINGS = dict(AgentCoreClient.SETTINGS, timeout=600)
+
+    @classmethod
+    def normalize_config(cls, config, *, base_dir):
+        from corsi.substrate.configuration import ConfigurationError, fields, text
+
+        result = fields(config, dict(cls.SETTINGS, client_provider="OpenAI"), cls.ENVIRONMENT)
+        for key in cls.ENVIRONMENT:
+            text(result[key], key)
+            if not result[key].isidentifier():
+                raise ConfigurationError(key, "Expected an environment variable name")
+        text(result["client_provider"], "client_provider")
+        return cls.normalize_settings(result)
+
+    def __init__(self, *, api_key_env, base_url_env, model_env, client_provider="OpenAI", **settings):
+        unset = [name for name in (api_key_env, base_url_env, model_env) if not os.environ.get(name)]
+        if unset:
+            raise ValueError(f"Worker model environment is unset: {', '.join(unset)}")
+        super().__init__(
+            model=os.environ[model_env].removeprefix("openai/"),
+            client_provider=client_provider,
+            api_base=os.environ[base_url_env],
+            api_key_env=api_key_env,
+            **dict(self.SETTINGS, **settings),
+        )

@@ -4,7 +4,7 @@
 
 `agent.target` — 执行候选的角色。
 
-`agent.worker` — 负责诊断或编辑调用的后端。
+`agent.worker` — 负责诊断或编辑调用的后端。以自己的消息调用模型或自行运行带工具 Agent 的算子可设 `kind: llm`，直接取得 Worker 的模型，端点、密钥与模型名从 `base_url_env`、`api_key_env`、`model_env` 指定的环境变量读取；`models` 可按名称另声明同样配置的模型，算子从 `ctx.models` 取用。 [模型 Worker](../../../.agents/agent-docs/specs/S-11-recipe-assembly.md#模型-worker)
 
 Benchmark 使用 `benchmark.use` 选择正式名称。SearchQA 在 `benchmark.variant` 选择 `skillopt-hard-f1` 或 `text-em-f1`。数据源、题量、随机种子及切分文件位于 `benchmark.config`。
 

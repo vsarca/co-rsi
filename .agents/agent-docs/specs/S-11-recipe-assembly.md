@@ -107,7 +107,7 @@ Recipe 与 Experiment 共用阶段声明。准备阶段保存生效绑定与默�
 
 评估配置将准备参数与调度参数分开。`evaluation.benchmark` 为必填组件引用，正式项使用 `use` 及可选 `variant`，自定义项使用 `module/name`。任务数、大小、数据种子和划分等放在其 `config`。`evaluation.primary_metric` 可覆盖 Benchmark 默认主指标，准备完成后核对其是否已声明。`evaluation.repetitions` 默认 `1`，为正整数。`execution_timeout`、`grading_timeout` 缺省时采用适配器声明的有限正数，显式值也须为有限正数。`evaluation.total_timeout` 默认为 `null`，设置时为有限正数。`evaluation.recovery` 补齐 `max_retries: 2`、`initial_delay: 1`、`max_delay: 30`，次数为非负整数，退避上限为有限非负数且 `max_delay >= initial_delay`。调度、失败计分及恢复共享额度沿用 S-05。
 
-`worker` 非空时包含 `client` 组件引用及必填 `provider`、`model_name`，后二者用于计量的提供方与请求模型标识；客户端参数定义实际调用，框架提供的客户端要求两处模型名称一致。`worker.normalization` 默认使用 S-06 的输入包含缓存、输出包含推理 Token、缺省缓存分类不推断为零的口径，对应 `input_includes_cache: true`、`output_includes_reasoning: true`、`absent_cache_is_zero: false`。内置 `AgentCoreClient` 的 `config` 要求 `model`、`client_provider`、`api_base`、`api_key_env`；`timeout` 默认 `30`，`max_tokens` 默认 `4096`，设为 `null` 时请求不带输出上限、按模型自身上限生成，`temperature` 默认 `null`；可选 `reasoning`（agent-core 的推理意图：`mode` 取 auto、enabled、disabled，`effort`，`budget_tokens`）与 `endpoint_profile`（OpenAI 兼容端点的方言，例如 `vllm`），由 agent-core 按端点写入请求，单次调用传入的 `reasoning` 优先；未设置时不进入配置，已有 Recipe 的身份不变。单次输出上限与累计 Token 预算分别生效。
+`worker` 非空时包含 `client` 组件引用及必填 `provider`、`model_name`，后二者用于计量的提供方与请求模型标识；客户端参数定义实际调用，框架提供的客户端要求两处模型名称一致。`worker.normalization` 默认使用 S-06 的输入包含缓存、输出包含推理 Token、缺省缓存分类不推断为零的口径，对应 `input_includes_cache: true`、`output_includes_reasoning: true`、`absent_cache_is_zero: false`。内置 `AgentCoreClient` 的 `config` 要求 `model`、`client_provider`、`api_base`、`api_key_env`；`timeout` 默认 `30`，`max_tokens` 默认 `4096`，设为 `null` 时请求不带输出上限、按模型自身上限生成，`temperature` 默认 `null`；可选 `reasoning`（agent-core 的推理意图：`mode` 取 auto、enabled、disabled，`effort`，`budget_tokens`）与 `endpoint_profile`（OpenAI 兼容端点的方言，例如 `vllm`），由 agent-core 按端点写入请求，单次调用传入的 `reasoning` 优先；未设置时不进入配置，已有 Recipe 的身份不变。单次输出上限与累计 Token 预算分别生效。`worker.models` 可选，为非空映射，键为小写字母、数字、`-` 与 `_` 组成的模型名，值与 `worker` 同构（`client`、`provider`、`model_name`、`normalization`，不可再嵌套 `models`），各自做组件检查、模型名一致性检查并计入报价检查。未声明时规范化结果不含该键，原 Recipe 的身份不变。命名模型须为已计量模型客户端；Worker 或命名模型为外部 Agent 客户端时，执行在构造模型能力时拒绝；`experience.model` 不接受 `models`。热修复按算子角色替换的 Worker 绑定经同一规范化，也可声明 `models`。
 
 当前入口不再接受顶层 operators、batch、population、ace、ahe。编排 use 缺省为 default，config 缺省为空；multi_candidate 的 config.candidate_count 为正整数，默认 1。OPRO 的 candidate_count 默认 8，绑定 diagnose、optimize 和 filter 三个阶段。Train 由 Runtime 执行，Filter 可以使用受管 TrainProbe。
 
@@ -379,6 +379,10 @@ loop.concurrency.max_operator_calls 限制算子调用，max_active_workers 限�
 Experiment YAML 同样接受 `loop.concurrency`，通过同一 concurrency_options 校验并传入编译后的 Recipe，不在 Lab 的启动入口丢弃该配置。未配置时保持既有串行默认。Lab 的两个可选输入只覆盖填写的字段，其他字段继承模板；运行详情以正式保存的 Recipe 身份显示实际值，身份建立前不虚构默认值。上限只限制已有并发算法，不把串行算法自动改为并行。
 
 装配入口在 run 身份和 Archive 确定后创建事件服务，准备执行和 Kernel 共用该服务，退出运行上下文后统一刷新关闭。日志作用域不创建事件服务；只读报告不打开可写运行入口。
+
+## 模型 Worker
+
+公开 Experiment 可用 `agent.worker.kind: llm` 选择模型 Worker：算子的 `ctx.model` 即 Worker 的模型本身（`EnvironmentModelClient`），供以自己的消息调用模型或自行运行带工具 Agent 的算子使用。它接受 `api_key_env`、`base_url_env`、`model_env` 三个环境变量名、`client_provider`（默认 `OpenAI`）及 `AgentCoreClient` 的调用设置，`timeout` 默认 `600`；其余字段（包括 Harness Worker 的选项）被拒绝。模型、端点与密钥在算子进程内按这些环境变量解析，端点与密钥不进入 Recipe 和运行身份。模型 Worker 可用 `agent.worker.models` 声明命名模型：非空映射，每项按 Worker 的模型同样配置和检查，编译为 Recipe 的 `worker.models`，算子从 `ctx.models` 按名称取用；Harness Worker 不接受 `models`。模型 Worker 没有轮次，不适用资源演进的单轮文本 Worker 要求，方法自身的检查照常执行。未设置 `kind` 时仍为 Harness Worker，编译出的 Recipe 与此前相同。
 
 ## JiuwenSwarm Worker 执行方式冻结
 
