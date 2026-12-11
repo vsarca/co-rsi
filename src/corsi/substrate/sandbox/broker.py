@@ -374,7 +374,7 @@ class Broker:
                         dict(Container=resources["gateway"], EndpointConfig={"Aliases": ["model-egress"]}),
                     )
                     self.engine.json("POST", f"/containers/{resources['gateway']}/start")
-                    until = min(request["deadline"], time.time() + 10)
+                    until = min(request["deadline"], time.time() + 120)  # local: slow Docker host
                     while time.time() < until:
                         state = self._owned(record, "gateway")["State"]
                         if state.get("Health", {}).get("Status") == "healthy":
@@ -771,7 +771,7 @@ class Broker:
                     record["task_interrupted"] = True
                     self._save(key, record)
                 self.engine.json("POST", f"/containers/{record['resources']['task']}/kill")
-                cleanup_deadline = time.monotonic() + 5
+                cleanup_deadline = time.monotonic() + 60  # local: slow Docker host
                 while self._owned(record, "task")["State"].get("Running"):
                     if time.monotonic() >= cleanup_deadline:
                         raise BrokerUncertain("Task termination was not confirmed")

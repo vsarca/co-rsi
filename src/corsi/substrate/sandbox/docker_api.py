@@ -57,7 +57,7 @@ class DockerAPI:
 
     @staticmethod
     def request(method, path, body=None, *, archive=False):
-        connection = _Connection("localhost", timeout=5)
+        connection = _Connection("localhost", timeout=120)  # local: slow Docker host
         try:
             payload = body if archive else json.dumps(body).encode() if body is not None else None
             connection.request(

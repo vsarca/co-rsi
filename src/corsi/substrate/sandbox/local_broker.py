@@ -41,7 +41,7 @@ DOCKERFILE = Path("containers/agents/Dockerfile")
 
 def docker(*args, optional=False):
     try:
-        result = run(["docker", *args], timeout=15)
+        result = run(["docker", *args], timeout=120)  # local: slow Docker host
     except FileNotFoundError:
         raise RuntimeError("Docker CLI is required for a local Broker") from None
     if (result["code"] and not optional) or result["timed_out"]:
@@ -320,7 +320,7 @@ def loopback_port():
 
 
 def connect(name, identity, secret_file, capabilities, cancelled, *, probe):
-    deadline = time.monotonic() + 25
+    deadline = time.monotonic() + 120  # local: slow Docker host
     while time.monotonic() < deadline:
         if cancelled():
             raise InterruptedError("Broker preparation cancelled")
