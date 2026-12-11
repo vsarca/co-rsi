@@ -16,7 +16,7 @@ class AgentCoreClient:
 
         result = fields(
             config,
-            {"timeout": 30, "max_tokens": 4096, "temperature": None},
+            {"timeout": 30, "max_tokens": 4096, "temperature": None, "reasoning": None, "endpoint_profile": None},
             ("model", "client_provider", "api_base", "api_key_env"),
         )
         for key in ("model", "client_provider", "api_base", "api_key_env"):
@@ -32,10 +32,12 @@ class AgentCoreClient:
         if url.query or url.fragment:
             raise ConfigurationError("api_base", url_error)
         number(result["timeout"], "timeout")
-        integer(result["max_tokens"], "max_tokens", 1)
+        # None sends no output limit: the model's own limit applies.
+        if result["max_tokens"] is not None:
+            integer(result["max_tokens"], "max_tokens", 1)
         if result["temperature"] is not None:
             number(result["temperature"], "temperature", inclusive=True)
-        return result
+        return _model_options(result)
 
     def __init__(
         self,
@@ -47,6 +49,8 @@ class AgentCoreClient:
         timeout=30,
         max_tokens=4096,
         temperature=None,
+        reasoning=None,
+        endpoint_profile=None,
     ):
         from openjiuwen.core.foundation.llm import Model, ModelClientConfig, ModelRequestConfig
 
@@ -59,8 +63,14 @@ class AgentCoreClient:
                 max_retries=0,
                 # Synchronous operators can run each request in a new event loop.
                 use_shared_llm_http_client=False,
+                **({"endpoint_profile": endpoint_profile} if endpoint_profile is not None else {}),
             ),
-            ModelRequestConfig(model=model, max_tokens=max_tokens, temperature=temperature),
+            ModelRequestConfig(
+                model=model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                **({"reasoning": reasoning} if reasoning is not None else {}),
+            ),
         )
 
     async def invoke(self, *, messages, **kwargs):
@@ -118,3 +128,32 @@ def _raise_transient(exc):
             failure.response_model = getattr(exc, "response_model", None)
             raise failure from exc
         cause = cause.__cause__ or getattr(cause, "cause", None) or cause.__context__
+
+
+def _model_options(result):
+    """Check the optional agent-core model settings; an unset one is left out, so configurations written before
+    these settings existed keep their identity.
+
+    - ``reasoning``: agent-core's provider-neutral reasoning intent (``mode``: auto, enabled or disabled;
+      ``effort``; ``budget_tokens``), which agent-core translates for the provider;
+    - ``endpoint_profile``: the OpenAI-compatible dialect of the endpoint (for example ``vllm``), which decides
+      that translation for a self-hosted server.
+    """
+    from corsi.substrate.configuration import ConfigurationError, text
+
+    for key in ("reasoning", "endpoint_profile"):
+        if result[key] is None:
+            result.pop(key)
+    if "endpoint_profile" in result:
+        text(result["endpoint_profile"], "endpoint_profile")
+    if "reasoning" in result:
+        from openjiuwen.core.foundation.llm import ReasoningConfig
+
+        error = "Expected agent-core reasoning settings: mode (auto, enabled, disabled), effort, budget_tokens"
+        if not isinstance(result["reasoning"], dict):
+            raise ConfigurationError("reasoning", error)
+        try:
+            ReasoningConfig.model_validate(result["reasoning"])
+        except ValueError as exc:
+            raise ConfigurationError("reasoning", error) from exc
+    return result
