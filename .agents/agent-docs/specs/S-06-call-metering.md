@@ -163,7 +163,7 @@ Task 网关的共享 `max_calls` 涵盖主请求和具名角色请求，已派�
 
 ## 5. 适用限制与兼容性
 
-预算仅覆盖 settled 可见用量；Worker/外部事实在边界收集前不参与 run 判断，在途请求可造成超额。Recipe 引用的 `metering` 与 `module/name/config` 同级；显式配置优先于类声明，未声明默认 none。AgentCoreClient、AgentClient 与 SnapshotHarness 声明 external；纯数值、CannBench/Cannforge Target 和确定性判分 Benchmark 声明 none。容器网关审计在外部编辑结束后作为 gateway 明细入账，LiteAgent Target 从可信审计汇总后通过 SnapshotHarness 上报，忽略任务自报账单。
+预算仅覆盖 settled 可见用量；Worker/外部事实在边界收集前不参与 run 判断，在途请求可造成超额。Recipe 引用的 `metering` 与 `module/name/config` 同级；显式配置优先于类声明，未声明默认 none。AgentCoreClient、AgentClient 与 SnapshotHarness 声明 external；AgentCoreClient 的 `invoke` 与 `stream` 接受系统与用户的 `{role, content}` 字典，也原样转发 agent-core 消息对象，使算子内运行的工具调用 Agent 能把完整对话（含工具调用回复与工具结果）经同一计量器发送；纯数值、CannBench/Cannforge Target 和确定性判分 Benchmark 声明 none。容器网关审计在外部编辑结束后作为 gateway 明细入账，LiteAgent Target 从可信审计汇总后通过 SnapshotHarness 上报，忽略任务自报账单。
 
 装配保存 `recipe:cost-policy` 的费用降级原因，与捕获的价格文件一起恢复；summary 给出 configured_cost_limit、effective_cost_limit、cost_limit_ignored、cost_unavailable。费用比较使用 complete_cost；known_cost 保留不完整小计。doctor 对缺模型价格返回 WARN；公共报告从已保存的费用策略恢复配置限额、有效限额及降级原因。旧运行缺少新增身份字段时不自动补写或重解释历史用量，按 S-11 的兼容边界处理。自定义渠道或价格不匹配时费用未知；SDK 内部未暴露的请求无法据最终响应还原。价格文件由使用方配置，不保证代表服务商当前结算单价。旧平铺格式、档位字段及旧价格文件回退不再支持。
 

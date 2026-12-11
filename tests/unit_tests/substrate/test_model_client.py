@@ -63,3 +63,88 @@ def test_release_client_transient_error_uses_stage_recovery():
     with pytest.raises(AdapterError) as error:
         asyncio.run(client.invoke(messages=[]))
     assert error.value.retryable
+
+
+def test_an_agents_conversation_and_tools_reach_the_provider_and_the_reply_streams(monkeypatch):
+    """An agent on the operator's model sends its replies with tool calls and the tool results as agent-core
+    messages; the client passes them through, and ``stream`` gives the same call streamed."""
+    import asyncio
+    import json
+
+    from openjiuwen.core.foundation.llm import (
+        AssistantMessage,
+        SystemMessage,
+        ToolCall,
+        ToolMessage,
+        UserMessage,
+    )
+
+    from corsi.substrate.metering.model_client import AgentCoreClient
+    from tests.support.liteagent_http import provider
+
+    conversation = [
+        SystemMessage(content="instruction"),
+        UserMessage(content="Count the files."),
+        AssistantMessage(
+            content="",
+            tool_calls=[ToolCall(id="call-1", type="function", name="shell", arguments='{"command": "ls"}')],
+        ),
+        ToolMessage(content="a.txt\nb.txt", tool_call_id="call-1"),
+    ]
+    tools = [
+        dict(
+            type="function",
+            function=dict(
+                name="shell",
+                description="Run a command.",
+                parameters=dict(
+                    type="object",
+                    properties=dict(command=dict(type="string")),
+                    required=["command"],
+                ),
+            ),
+        ),
+    ]
+    with provider() as (config, requests):
+        monkeypatch.setenv("CORSI_TEST_MODEL_KEY", config["api_key"])
+        client = AgentCoreClient(
+            model=config["model_name"],
+            client_provider="OpenAI",
+            api_base=config["base_url"],
+            api_key_env="CORSI_TEST_MODEL_KEY",
+        )
+        reply = asyncio.run(client.invoke(messages=conversation, tools=tools))
+
+        async def streamed():
+            return [chunk async for chunk in client.stream(messages=conversation, tools=tools)]
+
+        chunks = asyncio.run(streamed())
+
+    assert reply.content == "42"
+    assert "".join(str(chunk.content or "") for chunk in chunks) == "42"
+    sent, streamed_request = requests
+    assert [message["role"] for message in sent["messages"]] == ["system", "user", "assistant", "tool"]
+    call = sent["messages"][2]["tool_calls"][0]
+    assert (call["id"], call["function"]["name"], json.loads(call["function"]["arguments"])) == (
+        "call-1",
+        "shell",
+        {"command": "ls"},
+    )
+    assert sent["messages"][3] == {"role": "tool", "content": "a.txt\nb.txt", "tool_call_id": "call-1"}
+    assert [tool["function"]["name"] for tool in sent["tools"]] == ["shell"]
+    assert streamed_request["stream"] is True and streamed_request["messages"] == sent["messages"]
+
+
+def test_a_dict_message_of_another_role_is_still_refused():
+    import asyncio
+
+    from corsi.substrate.metering.model_client import AgentCoreClient
+
+    class Model:
+        async def invoke(self, **kwargs):
+            raise AssertionError("A refused message must not reach the model")
+
+    client = object.__new__(AgentCoreClient)
+    client.model = Model()
+    with pytest.raises(KeyError):
+        asyncio.run(client.invoke(messages=[dict(role="assistant", content="hi")]))
