@@ -325,3 +325,37 @@ def test_probe_rejects_dangling_identity_key(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="must be private"):
         local_broker.prepare([], set(), {}, probe=True)
     assert not (root / "prepare.lock").exists()
+
+
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_a_new_broker_can_read_its_credentials_on_a_rootful_linux_engine(tmp_path, monkeypatch, platform):
+    """Root without capabilities cannot read a non-root caller's 0600 credentials on rootful Linux Docker."""
+    import os
+
+    if os.name != "posix" or os.getuid() == 0:
+        pytest.skip("A non-root POSIX caller")
+    root = tmp_path / "broker"
+    root.mkdir(mode=0o700)
+    monkeypatch.setenv("CORSI_RUNTIME_DIR", str(root))
+    monkeypatch.setattr(local_broker.sys, "platform", platform)
+    monkeypatch.setattr(local_broker, "engine", lambda: ("engine", "linux/amd64", "/var/run/docker.sock"))
+    monkeypatch.setattr(local_broker, "source_root", lambda: None)
+    monkeypatch.setattr(local_broker, "image", lambda *_args, **_kwargs: "image")
+    monkeypatch.setattr(local_broker, "owned_container", lambda *_: None)
+    created = []
+
+    def docker(*args, **_kwargs):
+        if args[0] == "create":
+            created.append(args)
+            return "container"
+        if args[0] == "start":
+            raise RuntimeError("stop after create")
+        return ""
+
+    monkeypatch.setattr(local_broker, "docker", docker)
+    with pytest.raises(RuntimeError, match="stop after create"):
+        local_broker.prepare([], set(), {}, pinned=None, probe=False)
+    (command,) = created
+    added = [command[index + 1] for index, value in enumerate(command) if value == "--cap-add"]
+    assert added == (["DAC_READ_SEARCH"] if platform == "linux" else [])
+    assert "ALL" in command and "no-new-privileges" in command, "Every other capability stays dropped"
